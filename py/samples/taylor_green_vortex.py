@@ -1,18 +1,25 @@
+import argparse
 import sys
 import time
 from pathlib import Path
 import numpy as np
-from lbm.backend import BACKEND, to_host, xp
+from lbm.backend import BACKEND, sync, to_host, xp
 from lbm.stencil import Stencil
+from lbm.warmup import warmup
 from lbm.lattice import Lattice
 from lbm.constants import cs
 from lbm.exporter import Exporter
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--size", type=int, default=128, help="lattice size per dimension (cubic)")
+    parser.add_argument("--max-it", type=int, default=None, help="number of iterations (default: 20 convective times)")
+    parser.add_argument("--no-vtk", action="store_true", help="skip VTK output (benchmarking)")
+    args = parser.parse_args()
     d = 3
     q = 19
-    n = 128
+    n = args.size
     Ma = 0.1
     Re = 1600
     L = n/(2 * np.pi)
@@ -48,22 +55,27 @@ def main():
     lattice.init_data()
 
     mod_it = int(t_c/2)
-    max_it = 2*20*mod_it
+    max_it = args.max_it if args.max_it is not None else 2*20*mod_it
     print(f"backend {BACKEND} \t max it {max_it} \t mod it {mod_it}")
 
     exporter = Exporter((n, n, n))
-    filename = Path("res") / f"tgv-{0}.vtk"
-    exporter.write_vtk(filename, {"density": to_host(lattice.rho), "velocity": to_host(lattice.u)})
+    if not args.no_vtk:
+        filename = Path("res") / f"tgv-{0}.vtk"
+        exporter.write_vtk(filename, {"density": to_host(lattice.rho), "velocity": to_host(lattice.u)})
+    warmup(stencil)
     t0 = time.perf_counter()
     for it in range(max_it):
         print(it + 1)
         lattice.collision(omega)
         lattice.streaming()
-        if np.mod(it + 1, mod_it) == 0:
+        if np.mod(it + 1, mod_it) == 0 and not args.no_vtk:
             filename = Path("res") / f"tgv-{it + 1}.vtk"
             exporter.write_vtk(filename, {"density": to_host(lattice.rho), "velocity": to_host(lattice.u)})
             print(f"Time: {time.perf_counter() - t0}")
-    print(f"Time: {time.perf_counter() - t0}")
+    sync()
+    elapsed = time.perf_counter() - t0
+    print(f"Time: {elapsed}")
+    print(f"RESULT seconds={elapsed} iterations={max_it} cells={n ** 3}")
 
 
 if __name__ == '__main__':

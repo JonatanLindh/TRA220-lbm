@@ -1,20 +1,26 @@
+import argparse
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
-from lbm.backend import BACKEND, to_host, xp
+from lbm.backend import BACKEND, sync, to_host, xp
 from lbm.constants import cs
 from lbm.exporter import Exporter
 from lbm.lattice import Lattice
 from lbm.stencil import Stencil
+from lbm.warmup import warmup
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--size", type=int, default=400, help="lattice size per dimension (square)")
+    parser.add_argument("--max-it", type=int, default=500, help="number of iterations")
+    parser.add_argument("--no-vtk", action="store_true", help="skip VTK output (benchmarking)")
+    args = parser.parse_args()
     d = 2
     q = 9
-    nx = 400
-    ny = 400
+    nx = ny = args.size
     Ma = 0.05 / cs  # 0.0866
     # Ma = 0.4
     b = 0.5
@@ -82,15 +88,17 @@ def main():
     lattice.init_data()
 
     mod_it = 50
-    max_it = 500
+    max_it = args.max_it
     print(f"backend {BACKEND} \t max it {max_it} \t mod it {mod_it}")
 
-    exporter = Exporter((nx, nx))
-    filename = Path("res") / f"iv-{0}.vtk"
-    exporter.write_vtk(
-        filename, {"density": to_host(lattice.rho), "velocity": to_host(lattice.u)}
-    )
+    exporter = Exporter((nx, ny))
+    if not args.no_vtk:
+        filename = Path("res") / f"iv-{0}.vtk"
+        exporter.write_vtk(
+            filename, {"density": to_host(lattice.rho), "velocity": to_host(lattice.u)}
+        )
 
+    warmup(stencil)
     t0 = time.perf_counter()
     for it in range(max_it):
         lattice.collision(omega)
@@ -98,15 +106,19 @@ def main():
         if np.mod(it + 1, mod_it) == 0:
             total_mass = float(xp.sum(lattice.f))
             print(f"Total mass: {total_mass}")
-            filename = Path("res") / f"iv-{it + 1}.vtk"
-            exporter.write_vtk(
-                filename,
-                {"density": to_host(lattice.rho), "velocity": to_host(lattice.u)},
-            )
+            if not args.no_vtk:
+                filename = Path("res") / f"iv-{it + 1}.vtk"
+                exporter.write_vtk(
+                    filename,
+                    {"density": to_host(lattice.rho), "velocity": to_host(lattice.u)},
+                )
             print(f"Time: {time.perf_counter() - t0}")
             if np.isnan(total_mass):
                 break
-    print(f"Time: {time.perf_counter() - t0}")
+    sync()
+    elapsed = time.perf_counter() - t0
+    print(f"Time: {elapsed}")
+    print(f"RESULT seconds={elapsed} iterations={it + 1} cells={nx * ny}")
 
 
 if __name__ == "__main__":

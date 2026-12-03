@@ -31,3 +31,9 @@ else:
 def to_host(a):
     """Return a NumPy array whether `a` lives on the GPU or the CPU."""
     return xp.asnumpy(a) if hasattr(xp, "asnumpy") else a
+
+
+def sync():
+    """Wait for queued GPU work (no-op on the CPU)."""
+    if BACKEND != "numpy":
+        xp.cuda.Stream.null.synchronize()
