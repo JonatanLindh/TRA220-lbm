@@ -33,7 +33,7 @@ for dim in ("2D", "3D"):
     for backend, color in COLORS.items():
         pts = [r for r in sel if r["backend"] == backend]
         good = [(int(r["size"]), float(r["seconds"])) for r in pts if r["status"] == "ok"]
-        dnf = [int(r["size"]) for r in pts if r["status"] != "ok"]
+        dnf = [int(r["size"]) for r in pts if r["status"].startswith("dnf")]
         if good:
             xs, ys = zip(*good)
             ax.plot(xs, ys, "-o", color=color, lw=2, ms=6, mec="white", mew=1.5, label=backend)
@@ -41,8 +41,13 @@ for dim in ("2D", "3D"):
                         color=INK, va="center", fontsize=10)
         if dnf:
             ax.plot(dnf, [cap] * len(dnf), "x", color=color, ms=8, mew=2)
-    if any(r["status"] != "ok" for r in sel):
+        err = [int(r["size"]) for r in pts if r["status"] == "error"]
+        if err:
+            ax.plot(err, [cap] * len(err), "D", mfc="white", color=color, ms=7, mew=2)
+    if any(r["status"].startswith("dnf") for r in sel):
         ax.plot([], [], "x", color=MUTED, ms=8, mew=2, label=f"dnf in {limit}s")
+    if any(r["status"] == "error" for r in sel):
+        ax.plot([], [], "D", mfc="white", color=MUTED, ms=7, mew=2, label="error (out of memory)")
     ax.axhline(cap, color=MUTED, lw=1, ls="--")
     ax.set_xscale("log")
     ax.set_yscale("log")
@@ -62,7 +67,7 @@ for dim in ("2D", "3D"):
     for side in ("left", "bottom"):
         ax.spines[side].set_color(GRID)
     ax.tick_params(colors=MUTED)
-    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=4, labelcolor=INK)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=5, labelcolor=INK)
     fig.tight_layout()
     out = path.with_name(f"{path.stem}-{dim.lower()}.png")
     fig.savefig(out, dpi=150)

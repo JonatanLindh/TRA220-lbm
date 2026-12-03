@@ -2,22 +2,24 @@
 #SBATCH -A tra220
 #SBATCH -p gpu
 #SBATCH --gres=gpu:A40:1
-#SBATCH -t 01:15:00
+#SBATCH -t 01:00:00
 #SBATCH -J lbm-bench
 #SBATCH -o bench-%j.out
 #
 # Benchmark the 2D (isentropic vortex) and 3D (Taylor-Green) samples on Vera
 # for several grid sizes and all three backends (numpy, cupy, oxide).
 # Every run is capped at $LIMIT seconds; runs that do not finish are recorded
-# as "dnf in <LIMIT>s". Results go to bench-<jobid>.csv.
+# as "dnf in <LIMIT>s". After the first failure (dnf or error) of a backend, the
+# larger sizes of that dimension are recorded as "skipped", since they cannot do
+# better. Results go to bench-<jobid>.csv.
 #
 # Usage (from py/ on Vera):   sbatch bench_vera.sh
 # Overrides, e.g.:            LIMIT=60 SIZES_2D="100 200" sbatch --export=ALL bench_vera.sh
 set -uo pipefail
 
 LIMIT=${LIMIT:-100}
-SIZES_2D=${SIZES_2D:-"100 200 400 800 1600 3200"}
-SIZES_3D=${SIZES_3D:-"32 64 96 128 192 256"}
+SIZES_2D=${SIZES_2D:-"100 200 400 800 1600 3200 6400 12800"}
+SIZES_3D=${SIZES_3D:-"32 64 96 128 192 256 320 384 448 512"}
 ITS_2D=${ITS_2D:-500}
 ITS_3D=${ITS_3D:-100}
 BACKENDS=${BACKENDS:-"numpy cupy oxide"}
@@ -46,8 +48,15 @@ mkdir -p res
 
 echo "dim,backend,size,cells,iterations,status,seconds,mlups,gpu" > "$CSV"
 
+FAILED=0  # set by run() on dnf/error; reset by the loops for each backend and dimension
+
 run() {  # run <dim> <sample> <size> <iterations> <backend>
     local dim=$1 sample=$2 size=$3 its=$4 backend=$5 out rc
+    if (( FAILED )); then
+        local cells=$(( dim == 2 ? size * size : size * size * size ))
+        echo "${dim}D,$backend,$size,$cells,$its,skipped,,,\"$GPU\"" | tee -a "$CSV"
+        return
+    fi
     out=$(LBM_BACKEND=$backend timeout "$LIMIT" python -m "samples.$sample" \
             --size "$size" --max-it "$its" --no-vtk 2>&1)
     rc=$?
@@ -67,11 +76,14 @@ run() {  # run <dim> <sample> <size> <iterations> <backend>
         mlups=$(python3 -c "print(f'{$cells*$iters/$seconds/1e6:.2f}')")
     fi
     [[ -z $cells ]] && cells=$(( dim == 2 ? size * size : size * size * size ))
+    [[ $status != ok ]] && FAILED=1
     echo "${dim}D,$backend,$size,$cells,$iters,$status,$seconds,$mlups,\"$GPU\"" | tee -a "$CSV"
 }
 
 for backend in $BACKENDS; do
+    FAILED=0
     for size in $SIZES_2D; do run 2 isentropic_vortex "$size" "$ITS_2D" "$backend"; done
+    FAILED=0
     for size in $SIZES_3D; do run 3 taylor_green_vortex "$size" "$ITS_3D" "$backend"; done
 done
 
