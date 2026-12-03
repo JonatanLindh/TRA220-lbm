@@ -1,0 +1,19 @@
+[package]
+name = "lbm_kernels"
+version = "0.1.0"
+edition = "2024"
+description = "CUDA Rust (cuda-oxide) kernels for the D2Q9 / D3Q19 BGK lattice Boltzmann method"
+
+[dependencies]
+# `#[cuda_module]` expands to host loader code, hence cuda-host / cuda-core.
+cuda-device = { git = "https://github.com/NVIDIA/cuda-rust.git" }
+cuda-host = { git = "https://github.com/NVIDIA/cuda-rust.git" }
+cuda-core = { git = "https://github.com/NVIDIA/cuda-rust.git" }
+num-traits = "0.2.19"
+
+[features]
+default = []
+# Precision-generic kernels (+ instantiation for f32/f64), used by the Rust harness.
+generic = []
+# Non-generic `*_f32` / `*_f64` kernels with stable names, for PTX loaded by name.
+fixed = []

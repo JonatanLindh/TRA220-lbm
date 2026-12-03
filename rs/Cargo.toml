@@ -1,0 +1,22 @@
+[package]
+name = "lbm_oxide"
+version = "0.1.0"
+edition = "2024"
+description = "Port of lbm/py (D2Q9 / D3Q19 BGK lattice Boltzmann) to CUDA Rust (cuda-oxide)"
+
+[workspace]
+members = [".", "crates/lbm_kernels"]
+resolver = "3"
+
+[dependencies]
+lbm_kernels = { path = "crates/lbm_kernels", features = ["generic"] }
+# All CUDA crates come from the same NVIDIA/cuda-rust checkout: cuda-host
+# depends on cuda-core, so a crates.io cuda-core would be a second copy.
+cuda-device = { git = "https://github.com/NVIDIA/cuda-rust.git" }
+cuda-host = { git = "https://github.com/NVIDIA/cuda-rust.git" }
+cuda-core = { git = "https://github.com/NVIDIA/cuda-rust.git" }
+clap = { version = "4", features = ["derive"] }
+num-traits = "0.2.19"
+
+[profile.release]
+opt-level = 3

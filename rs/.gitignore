@@ -1,0 +1,9 @@
+# direnv
+.direnv
+
+target/
+
+*.oxide-pipeline.lock
+.oxide-artifacts/
+*.ll
+*.ptx
